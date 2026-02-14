@@ -1,0 +1,109 @@
+services:
+  postgres:
+    build:
+      context: ./postgres
+    container_name: bdns_postgres
+    env_file:
+      - .env
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../bdns_core/src/bdns_core/db/bootstrap:/docker-entrypoint-initdb.d/bootstrap:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bdns}"]
+    networks:
+      - bdns_network
+    restart: unless-stopped
+
+  redis:
+    build:
+      context: ./redis
+    container_name: bdns_redis
+    env_file:
+      - .env
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+    networks:
+      - bdns_network
+    restart: unless-stopped
+
+  portal-backend:
+    build:
+      context: ../bdns_portal
+      dockerfile: Dockerfile
+      additional_contexts:
+        bdns_core: ../bdns_core
+    container_name: bdns_portal_backend
+    env_file:
+      - .env
+    ports:
+      - "${PORTAL_API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - bdns_network
+    restart: unless-stopped
+
+  portal-frontend:
+    build:
+      context: ../bdns_portal
+      dockerfile: Dockerfile.frontend
+      additional_contexts:
+        bdns_core: ../bdns_core
+    container_name: bdns_portal_frontend
+    ports:
+      - "${PORTAL_FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      - portal-backend
+    networks:
+      - bdns_network
+    restart: unless-stopped
+
+  etl-backend:
+    build:
+      context: ../bdns_etl
+      dockerfile: Dockerfile
+      additional_contexts:
+        bdns_core: ../bdns_core
+    container_name: bdns_etl_backend
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - bdns_network
+    restart: unless-stopped
+
+  etl-frontend:
+    build:
+      context: ../bdns_etl
+      dockerfile: Dockerfile.frontend
+      additional_contexts:
+        bdns_core: ../bdns_core
+    container_name: bdns_etl_frontend
+    ports:
+      - "${ETL_FRONTEND_PORT:-3001}:3000"
+    depends_on:
+      - etl-backend
+    networks:
+      - bdns_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  bdns_network:
+    driver: bridge
