@@ -33,12 +33,13 @@ Configuracion de infraestructura y despliegue del ecosistema BDNS. Orquesta todo
 |---|:---:|:---:|---|
 | **postgres** | 5433 | 5432 | PostgreSQL 15 - base de datos compartida |
 | **redis** | 6379 | 6379 | Cache y sesiones |
-| **portal-backend** | 8008 | 8000 | API GraphQL pública (bdns_portal) |
+| **portal-backend** | 8001 | 8000 | API GraphQL pública (bdns_portal) |
 | **portal-frontend** | 3000 | 3000 | Frontend Vue del portal público |
-| **etl-backend** | - | 8000 | API REST admin ETL (solo red interna) |
-| **etl-frontend** | 3001 | 3000 | Panel de administración ETL (Vue) |
+| **etl-backend** | 8002 | 8000 | API REST admin ETL |
+| **etl-frontend** | 3002 | 3002 | Panel de administración ETL (Vue) |
+| **sync-backend** | 8003 | 8000 | API REST sincronización incremental |
 
-> **Nota**: El `etl-backend` NO expone puerto al host, solo es accesible desde `etl-frontend` vía red Docker interna.
+> **Nota**: Los servicios backend comparten la red Docker interna `bdns_network` para comunicación entre ellos.
 
 ## Requisitos
 

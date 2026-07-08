@@ -41,8 +41,17 @@ services:
     container_name: bdns_portal_backend
     env_file:
       - .env
+    environment:
+      # Sobrescribir DATABASE_URL para usar el servicio Docker y credenciales correctas
+      - DATABASE_URL=postgresql://bdns:bdns@postgres:5432/bdns
+      - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
+      # CORS dinámico basado en puertos configurados
+      - PORTAL_CORS_ORIGINS=http://localhost:${PORTAL_FRONTEND_PORT},http://localhost:5173,http://optiplex-790:${PORTAL_FRONTEND_PORT}
     ports:
-      - "${PORTAL_API_PORT:-8008}:8000"
+      - "${PORTAL_API_PORT:-8001}:8000"
+    volumes:
+      # bdns_core para hot-reload de modelos y utilidades compartidas
+      - ../bdns_core/src/bdns_core:/bdns_core/src/bdns_core:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,8 +68,10 @@ services:
       additional_contexts:
         bdns_core: ../bdns_core
     container_name: bdns_portal_frontend
+    environment:
+      - VITE_PORT=${PORTAL_FRONTEND_PORT:-3000}
     ports:
-      - "${PORTAL_FRONTEND_PORT:-3000}:3000"
+      - "${PORTAL_FRONTEND_PORT:-3000}:${PORTAL_FRONTEND_PORT:-3000}"
     depends_on:
       - portal-backend
     networks:
@@ -76,6 +87,24 @@ services:
     container_name: bdns_etl_backend
     env_file:
       - .env
+    environment:
+      # Sobrescribir DATABASE_URL para usar el servicio Docker y credenciales correctas
+      - DATABASE_URL=postgresql://bdns:bdns@postgres:5432/bdns
+      - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
+      # CORS dinámico basado en puertos configurados
+      - ETL_CORS_ORIGINS=http://localhost:${ETL_FRONTEND_PORT},http://localhost:5174,http://optiplex-790:${ETL_FRONTEND_PORT}
+      # Timeout para verificación de API oficial de BDNS (en segundos)
+      - BDNS_API_TIMEOUT=${BDNS_API_TIMEOUT:-15}
+    ports:
+      - "${ETL_API_PORT:-8002}:8000"
+    volumes:
+      # Hot-reload para desarrollo - código fuente
+      - ../bdns_etl/backend/src:/app/src:ro
+      # Scripts ETL y seeding (la ruta etl_root espera /etl_scripts en raíz)
+      - ../bdns_etl/etl_scripts:/etl_scripts:ro
+      - ../bdns_etl/seeding:/seeding:ro
+      # bdns_core para hot-reload de modelos y utilidades compartidas
+      - ../bdns_core/src/bdns_core:/bdns_core/src/bdns_core:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -92,10 +121,49 @@ services:
       additional_contexts:
         bdns_core: ../bdns_core
     container_name: bdns_etl_frontend
+    environment:
+      - VITE_PORT=${ETL_FRONTEND_PORT:-3002}
+      # URL INTERNA para proxy de Vite (dentro del contenedor)
+      - VITE_API_URL=http://${ETL_BACKEND_HOST:-etl-backend}:${ETL_BACKEND_INTERNAL_PORT:-8000}
     ports:
-      - "${ETL_FRONTEND_PORT:-3001}:3000"
+      - "${ETL_FRONTEND_PORT:-3002}:${ETL_FRONTEND_PORT:-3002}"
+    volumes:
+      # Hot-reload para desarrollo - código fuente Vue
+      - ../bdns_etl/frontend/src:/app/src:ro
+      - ../bdns_etl/frontend/index.html:/app/index.html:ro
+      - ../bdns_etl/frontend/.env.development:/app/.env.development:ro
     depends_on:
       - etl-backend
+    networks:
+      - bdns_network
+    restart: unless-stopped
+
+  sync-backend:
+    build:
+      context: ../bdns_sync
+      dockerfile: Dockerfile
+      additional_contexts:
+        bdns_core: ../bdns_core
+    container_name: bdns_sync_backend
+    env_file:
+      - .env
+    environment:
+      # Sobrescribir DATABASE_URL para usar el servicio Docker
+      - DATABASE_URL=postgresql://bdns:bdns@postgres:5432/bdns
+      # URL del GraphQL de portal (comunicación interna)
+      - GRAPHQL_URL=http://portal-backend:8000/graphql
+    ports:
+      - "${SYNC_API_PORT:-8003}:8000"
+    volumes:
+      # Hot-reload para desarrollo
+      - ../bdns_sync/src:/app/src:ro
+      # bdns_core para hot-reload de modelos y utilidades compartidas
+      - ../bdns_core/src/bdns_core:/bdns_core/src/bdns_core:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      portal-backend:
+        condition: service_started
     networks:
       - bdns_network
     restart: unless-stopped
